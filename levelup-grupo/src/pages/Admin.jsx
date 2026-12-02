@@ -1,8 +1,8 @@
-import React, { useState, useEffect } from 'react';
-import { obtenerProductos, agregarProducto, eliminarProducto } from '../data/db';
+import { useState, useEffect } from 'react';
+import { obtenerProductos, eliminarProducto, crearProducto } from '../services/productoService';
 
 export default function Admin() {
-  const [productos, setProductos] = useState([]);
+  const [productosData, setProductosData] = useState([]);
   const [nuevo, setNuevo] = useState({
     nombre: '',
     precio: '',
@@ -11,34 +11,70 @@ export default function Admin() {
     oferta: false,
     imagen: 'https://via.placeholder.com/400x300'
   });
+  const [error, setError] = useState('')
 
   useEffect(() => {
-    setProductos(obtenerProductos());
+    obtenerProductos()
+      .then(datos => {
+        setProductosData(datos);
+      }).catch(error => {
+        setError(error.message);
+      });
   }, []);
 
-  const handleAgregar = (e) => {
+  const handleAgregar = async (e) => {
     e.preventDefault();
-    if (!nuevo.nombre || !nuevo.precio) return;
-    const listaActualizada = agregarProducto(nuevo);
-    setProductos(listaActualizada);
-    setNuevo({ nombre: '', precio: '', categoria: 'Nintendo', stock: '', oferta: false, imagen: 'https://via.placeholder.com/400x300' });
+    setError('');
+
+    try {
+      const producto = {
+        nombre: nuevo.nombre,
+        precio: Number(nuevo.precio),
+        stock: Number(nuevo.stock),
+        imagen: nuevo.imagen
+      };
+      await crearProducto(producto);
+
+      const listaActualizada = await obtenerProductos();
+      setProductosData(listaActualizada);
+
+      setNuevo(actual => ({
+        ...actual,
+        nombre: '',
+        precio: '',
+        stock: ''
+      }));
+
+    } catch (error) {
+      setError(error.message);
+    }
   };
 
-  const handleEliminar = (id) => {
-    const listaActualizada = eliminarProducto(id);
-    setProductos(listaActualizada);
+  const handleEliminar = async (id) => {
+    setError('');
+
+    try {
+      await eliminarProducto(id);
+
+      const listaActualizada = await obtenerProductos();
+
+      setProductosData(listaActualizada);
+    } catch (error) {
+      setError(error.message);
+    }
   };
 
   return (
     <div className="container my-4">
       <h2>Panel del Administrador</h2>
-      
+      {error && <p role="alert">{error}</p>}
+
       {/* Métricas del Dashboard */}
       <div className="row g-3 my-3">
         <div className="col-md-4">
           <div className="card bg-primary text-white p-3">
             <h5>Total Productos</h5>
-            <h3>{productos.length}</h3>
+            <h3>{productosData.length}</h3>
           </div>
         </div>
         <div className="col-md-4">
@@ -60,17 +96,33 @@ export default function Admin() {
         <h4>Agregar Nuevo Producto (CRUD)</h4>
         <form onSubmit={handleAgregar} className="row g-3">
           <div className="col-md-4">
-            <input type="text" className="form-control" placeholder="Nombre" value={nuevo.nombre} required onChange={e => setNuevo({...nuevo, nombre: e.target.value})} />
+            <input type="text" className="form-control" placeholder="Nombre" value={nuevo.nombre} required onChange={e => setNuevo({ ...nuevo, nombre: e.target.value })} />
           </div>
           <div className="col-md-2">
-            <input type="number" className="form-control" placeholder="Precio" value={nuevo.precio} required onChange={e => setNuevo({...nuevo, precio: e.target.value})} />
+            <input type="number" className="form-control" placeholder="Precio" value={nuevo.precio} required onChange={e => setNuevo({ ...nuevo, precio: e.target.value })} />
           </div>
           <div className="col-md-3">
-            <select className="form-select" value={nuevo.categoria} onChange={e => setNuevo({...nuevo, categoria: e.target.value})}>
+            <select className="form-select" value={nuevo.categoria} onChange={e => setNuevo({ ...nuevo, categoria: e.target.value })}>
               <option value="Nintendo">Nintendo</option>
               <option value="PlayStation">PlayStation</option>
               <option value="PC">PC</option>
             </select>
+          </div>
+          <div className="col-md-2">
+            <label htmlFor="stock">Stock</label>
+            <input
+              id="stock"
+              type="number"
+              className="form-control"
+              min="0"
+              step="1"
+              required
+              value={nuevo.stock}
+              onChange={e => setNuevo({
+                ...nuevo,
+                stock: e.target.value
+              })}
+            />
           </div>
           <div className="col-md-3">
             <button type="submit" className="btn btn-primary w-100">Guardar Producto</button>
@@ -92,7 +144,7 @@ export default function Admin() {
             </tr>
           </thead>
           <tbody>
-            {productos.map(p => (
+            {productosData.map(p => (
               <tr key={p.id}>
                 <td>{p.id}</td>
                 <td>{p.nombre}</td>

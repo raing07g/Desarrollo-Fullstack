@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
+import { registrarUsuario } from '../services/authService';
 
 export default function Registro() {
   const [nombre, setNombre] = useState('');
@@ -10,8 +11,12 @@ export default function Registro() {
   const [errors, setErrors] = useState({});
   const [exito, setExito] = useState('');
 
-  const handleSubmit = (e) => {
+  const [errorServidor, setErrorServidor] = useState('');
+
+  const handleSubmit = async (e) => {
     e.preventDefault();
+    setExito('');
+    setErrorServidor('');
     const newErrors = {};
 
     if (nombre.trim().length < 3) {
@@ -32,14 +37,28 @@ export default function Registro() {
 
     setErrors(newErrors);
 
-    if (Object.keys(newErrors).length === 0) {
-      if (correo.endsWith('@duoc.cl') || correo.endsWith('@duocuc.cl')) {
-        setExito('Registro exitoso. ¡Tienes un 20% de descuento por ser alumno Duoc!');
-      } else {
-        setExito('Registro exitoso.');
-      }
-    } else {
-      setExito('');
+    if (Object.keys(newErrors).length > 0) {
+      return;
+    }
+
+    try {
+      await registrarUsuario({
+        nombre: nombre,
+        correo: correo,
+        password: password,
+        edad: Number(edad),
+        terminos: terminos
+      });
+
+      setNombre('');
+      setCorreo('');
+      setEdad('');
+      setPassword('');
+      setTerminos(false);
+      setErrors({});
+      setExito('¡Cuenta registrada correctamente!');
+    } catch (error) {
+      setErrorServidor(error.message);
     }
   };
 
@@ -47,7 +66,16 @@ export default function Registro() {
     <main>
       <section className="formulario">
         <h1>CREAR CUENTA</h1>
-        {exito && <div style={{ color: '#39ff14', marginBottom: '15px', fontWeight: 'bold' }} id="mensaje-exito">{exito}</div>}
+        {exito && (
+          <div
+            id="mensaje-exito"
+            className="alert alert-success"
+            role="status"
+          >
+            {exito}
+          </div>
+        )}
+        {errorServidor && <p role="alert">{errorServidor}</p>}
         <form id="registro" onSubmit={handleSubmit}>
           <label htmlFor="nombre">Nombre</label>
           <input type="text" id="nombre" value={nombre} onChange={(e) => setNombre(e.target.value)} />

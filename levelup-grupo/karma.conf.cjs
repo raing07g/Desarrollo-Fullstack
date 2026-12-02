@@ -1,10 +1,10 @@
 module.exports = function (config) {
   config.set({
     basePath: '',
-    frameworks: ['jasmine'],
+    frameworks: ['jasmine', 'webpack'],
     files: ['src/tests/**/*.spec.jsx'],
     preprocessors: {
-      'src/tests/**/*.spec.jsx': ['webpack', 'coverage']
+      'src/tests/**/*.spec.jsx': ['webpack']
     },
     webpack: {
       mode: 'development',
@@ -16,7 +16,10 @@ module.exports = function (config) {
             use: {
               loader: 'babel-loader',
               options: {
-                presets: ['@babel/preset-env', '@babel/preset-react']
+                presets: [
+                  ['@babel/preset-env', { targets: { chrome: '120' } }],
+                  ['@babel/preset-react', { runtime: 'automatic' }]
+                ]
               }
             }
           },
@@ -30,13 +33,10 @@ module.exports = function (config) {
         extensions: ['.js', '.jsx']
       }
     },
-    reporters: ['progress', 'coverage'],
-    coverageReporter: {
-      type: 'html',
-      dir: 'coverage/'
-    },
+    reporters: ['progress'],
+    client: { jasmine: { random: false } },
     port: 9876,
-    colors: true,
+    colors: false,
     logLevel: config.LOG_INFO,
     autoWatch: false,
     browsers: ['ChromeHeadless'],
