@@ -30,6 +30,11 @@ export default function Contacto() {
 
     if (Object.keys(newErrors).length === 0) {
       setExito('Mensaje enviado correctamente.');
+
+      setNombre('');
+      setCorreo('');
+      setAsunto('');
+      setMensaje('');
     } else {
       setExito('');
     }

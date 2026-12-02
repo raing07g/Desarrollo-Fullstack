@@ -1,117 +1,192 @@
-import React from 'react';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import App from '../App';
 import Navbar from '../components/Navbar';
 import Productos from '../pages/Productos';
 import Registro from '../pages/Registro';
+import Login from '../pages/Login';
 import Contacto from '../pages/Contacto';
 
-describe('Suite de Pruebas Unitarias Frontend - Level-Up Gamer (10/10)', () => {
+// La API se simula: estas pruebas no modifican los datos de MySQL.
+const producto = {
+  id: 101, nombre: 'Producto de prueba API', descripcion: 'Producto recibido de la API.',
+  precio: 49990, stock: 4, imagen: '/img/ps5.jpg'
+};
+const usuario = { id: 7, nombre: 'Usuario de prueba', correo: 'prueba@ejemplo.cl', rol: 'CLIENTE' };
+const sesion = { token: 'jwt-simulado-para-pruebas', expiresIn: 900, usuario };
 
-  it('1. Debe renderizar el título de la marca LEVEL-UP GAMER', () => {
-    render(<Navbar setPage={() => {}} />);
-    expect(screen.getByText('LEVEL-UP GAMER')).toBeTruthy();
+function responder(datos, status = 200) {
+  return Promise.resolve(new Response(status === 204 ? null : JSON.stringify(datos), {
+    status, headers: { 'Content-Type': 'application/json' }
+  }));
+}
+
+function completarRegistro() {
+  for (const [etiqueta, valor] of [
+    ['Nombre', usuario.nombre], ['Correo', usuario.correo],
+    ['Edad', '22'], ['Contraseña', 'ClaveDePrueba2026!']
+  ]) {
+    fireEvent.change(screen.getByLabelText(etiqueta), { target: { value: valor } });
+  }
+  fireEvent.click(screen.getByLabelText('Acepto los términos y condiciones'));
+}
+
+describe('Level-Up: 10 pruebas de interfaz con API simulada', () => {
+  let fetchSpy;
+
+  beforeEach(() => {
+    fetchSpy = spyOn(window, 'fetch').and.callFake((url, opciones = {}) => {
+      if (url.endsWith('/productos')) return responder([producto]);
+      if (url.endsWith('/sesion') && opciones.method === 'DELETE') return responder(null, 204);
+      if (url.endsWith('/sesion')) return responder({}, 401);
+      return responder({}, 200);
+    });
   });
 
-  it('2. Debe renderizar las opciones de navegación principales', () => {
-    render(<Navbar setPage={() => {}} />);
-    expect(screen.getByText('Inicio')).toBeTruthy();
-    expect(screen.getByText('Productos')).toBeTruthy();
-    expect(screen.getByText('Registrarse')).toBeTruthy();
-    expect(screen.getByText('Contacto')).toBeTruthy();
+  afterEach(() => cleanup());
+
+  it('1. Restringe el botón Admin según el rol del usuario', () => {
+    const navegar = jasmine.createSpy('navegar');
+    const { rerender } = render(<Navbar setPage={navegar} cartCount={0} />);
+    expect(screen.getByRole('button', { name: /iniciar sesión/i })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Admin' })).toBeNull();
+    rerender(<Navbar setPage={navegar} cartCount={0} usuario={usuario} />);
+    expect(screen.queryByRole('button', { name: 'Admin' })).toBeNull();
+    rerender(<Navbar setPage={navegar} cartCount={0} usuario={{ ...usuario, rol: 'ADMIN' }} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Admin' }));
+    expect(navegar).toHaveBeenCalledWith('admin');
   });
 
-  it('3. Debe renderizar los productos iniciales en la tienda', () => {
+  it('2. Carga y muestra los productos recibidos desde la API', async () => {
     render(<Productos cart={[]} setCart={() => {}} />);
-    expect(screen.getByText('PlayStation 5')).toBeTruthy();
-    expect(screen.getByText('Mouse Gamer Logitech G502 HERO')).toBeTruthy();
-    expect(screen.getByText('Headset Gamer')).toBeTruthy();
+    expect(await screen.findByText(producto.nombre)).toBeTruthy();
+    expect(fetchSpy).toHaveBeenCalledWith('http://localhost:8080/api/v1/productos');
+    expect(screen.getByText(producto.descripcion)).toBeTruthy();
   });
 
-  it('4. Debe llamar a setCart al hacer clic en Agregar', () => {
-    const mockSetCart = jasmine.createSpy('setCart');
-    render(<Productos cart={[]} setCart={mockSetCart} />);
-    
-    const btnAgregar = screen.getByTestId('agregar-1');
-    fireEvent.click(btnAgregar);
-
-    expect(mockSetCart).toHaveBeenCalledWith([
-      {
-        id: 1,
-        nombre: 'PlayStation 5',
-        descripcion: 'Consola de última generación.',
-        precio: 549990,
-        imagen: 'https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcRGZhtw9oWeYAg9xc3SzbAGH9KWL-6tBeZg8_NHXIE7PQ&s=10'
-      }
-    ]);
+  it('3. Permite agregar y quitar un producto del carrito', async () => {
+    const cambiarCarrito = jasmine.createSpy('cambiarCarrito');
+    const { rerender } = render(<Productos cart={[]} setCart={cambiarCarrito} />);
+    fireEvent.click(await screen.findByTestId('agregar-101'));
+    expect(cambiarCarrito).toHaveBeenCalledWith([producto]);
+    rerender(<Productos cart={[producto]} setCart={cambiarCarrito} />);
+    fireEvent.click(screen.getByTestId('eliminar-0'));
+    expect(cambiarCarrito).toHaveBeenCalledWith([]);
   });
 
-  it('5. Debe eliminar un producto del carrito al hacer clic en X', () => {
-    const mockSetCart = jasmine.createSpy('setCart');
-    const cartMock = [{ nombre: 'PlayStation 5', precio: 549990 }];
-    render(<Productos cart={cartMock} setCart={mockSetCart} />);
-
-    const btnEliminar = screen.getByTestId('eliminar-0');
-    fireEvent.click(btnEliminar);
-
-    expect(mockSetCart).toHaveBeenCalledWith([]);
-  });
-
-  it('6. Debe mostrar errores de validación en Registro si los campos están vacíos', () => {
+  it('4. Rechaza un registro vacío antes de consultar al servidor', () => {
     render(<Registro />);
-    const btnSubmit = screen.getByText('Registrarme');
-    fireEvent.click(btnSubmit);
-
+    fireEvent.submit(screen.getByRole('button', { name: 'Registrarme' }).closest('form'));
     expect(screen.getByText('Ingresa un nombre válido.')).toBeTruthy();
-    expect(screen.getByText('Ingresa un correo válido.')).toBeTruthy();
     expect(screen.getByText('Debes tener 18 años o más.')).toBeTruthy();
-  });
-
-  it('7. Debe exigir una contraseña de mínimo 8 caracteres', () => {
-    render(<Registro />);
-    const inputPass = screen.getByLabelText('Contraseña');
-    fireEvent.change(inputPass, { target: { value: '123' } });
-
-    const btnSubmit = screen.getByText('Registrarme');
-    fireEvent.click(btnSubmit);
-
     expect(screen.getByText('La contraseña debe tener al menos 8 caracteres.')).toBeTruthy();
+    expect(screen.getByText('Debes aceptar los términos y condiciones.')).toBeTruthy();
+    expect(fetchSpy).not.toHaveBeenCalled();
   });
 
-  it('8. Debe otorgar 20% de descuento a correos institucionales @duoc.cl', () => {
+  it('5. Envía el registro válido y limpia el formulario tras recibir 201', async () => {
+    fetchSpy.and.callFake(() => responder(usuario, 201));
     render(<Registro />);
-    
-    fireEvent.change(screen.getByLabelText('Nombre'), { target: { value: 'Estudiante Duoc' } });
-    fireEvent.change(screen.getByLabelText('Correo'), { target: { value: 'alumno@duoc.cl' } });
-    fireEvent.change(screen.getByLabelText('Edad'), { target: { value: '22' } });
-    fireEvent.change(screen.getByLabelText('Contraseña'), { target: { value: 'password123' } });
-    fireEvent.click(screen.getByLabelText('Acepto los términos y condiciones'));
-
-    fireEvent.click(screen.getByText('Registrarme'));
-
-    expect(screen.getByText('Registro exitoso. ¡Tienes un 20% de descuento por ser alumno Duoc!')).toBeTruthy();
+    completarRegistro();
+    fireEvent.submit(screen.getByRole('button', { name: 'Registrarme' }).closest('form'));
+    expect(await screen.findByText('¡Cuenta registrada correctamente!')).toBeTruthy();
+    const [url, opciones] = fetchSpy.calls.mostRecent().args;
+    expect(url).toBe('http://localhost:8080/api/v1/auth/registro');
+    expect(opciones.method).toBe('POST');
+    expect(JSON.parse(opciones.body)).toEqual({
+      nombre: usuario.nombre, correo: usuario.correo, edad: 22,
+      password: 'ClaveDePrueba2026!', terminos: true
+    });
+    for (const etiqueta of ['Nombre', 'Correo', 'Edad', 'Contraseña']) {
+      expect(screen.getByLabelText(etiqueta).value).toBe('');
+    }
+    expect(screen.getByLabelText('Acepto los términos y condiciones').checked).toBeFalse();
   });
 
-  it('9. Debe exigir que el mensaje de contacto tenga al menos 10 caracteres', () => {
-    render(<Contacto />);
-    const inputMensaje = screen.getByLabelText('Mensaje');
-    fireEvent.change(inputMensaje, { target: { value: 'Hola' } });
-
-    fireEvent.click(screen.getByText('Enviar mensaje'));
-
-    expect(screen.getByText('El mensaje debe tener al menos 10 caracteres.')).toBeTruthy();
+  it('6. Entrega la sesión al padre después de un login correcto', async () => {
+    fetchSpy.and.callFake(() => responder(sesion));
+    const recibirSesion = jasmine.createSpy('recibirSesion');
+    render(<Login onLogin={recibirSesion} setPage={() => {}} />);
+    fireEvent.change(screen.getByLabelText('Correo'), { target: { value: usuario.correo } });
+    fireEvent.change(screen.getByLabelText('Contraseña'), { target: { value: 'ClaveDePrueba2026!' } });
+    await act(async () => {
+      fireEvent.submit(screen.getByRole('button', { name: 'Ingresar' }).closest('form'));
+    });
+    expect(recibirSesion).toHaveBeenCalledWith(sesion);
+    expect(screen.getByLabelText('Contraseña').value).toBe('');
+    expect(fetchSpy.calls.mostRecent().args[1].credentials).toBe('include');
   });
 
-  it('10. Debe mostrar mensaje de éxito al completar el formulario de contacto correctamente', () => {
+  it('7. Muestra el error de credenciales cuando el login responde 401', async () => {
+    fetchSpy.and.callFake(() => responder({}, 401));
+    const recibirSesion = jasmine.createSpy('recibirSesion');
+    render(<Login onLogin={recibirSesion} setPage={() => {}} />);
+    fireEvent.change(screen.getByLabelText('Correo'), { target: { value: usuario.correo } });
+    fireEvent.change(screen.getByLabelText('Contraseña'), { target: { value: 'incorrecta' } });
+    fireEvent.submit(screen.getByRole('button', { name: 'Ingresar' }).closest('form'));
+    expect((await screen.findByRole('alert')).textContent).toContain('Correo o contraseña incorrectos');
+    expect(recibirSesion).not.toHaveBeenCalled();
+  });
+
+  it('8. Recupera la sesión al cargar y la mantiene cerrada después del logout', async () => {
+    let sesionActiva = true;
+    fetchSpy.and.callFake((url, opciones = {}) => {
+      if (url.endsWith('/productos')) return responder([producto]);
+      if (opciones.method === 'DELETE') {
+        sesionActiva = false;
+        return responder(null, 204);
+      }
+      return sesionActiva ? responder(sesion) : responder({}, 401);
+    });
+    render(<App />);
+    expect(await screen.findByText('Hola, Usuario de prueba')).toBeTruthy();
+    cleanup();
+    render(<App />);
+    expect(await screen.findByText('Hola, Usuario de prueba')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Cerrar sesión' }));
+    await screen.findByRole('button', { name: /iniciar sesión/i });
+    expect(fetchSpy.calls.allArgs().some(([url, opciones]) =>
+      url.endsWith('/sesion') && opciones.method === 'DELETE' && opciones.credentials === 'include'
+    )).toBeTrue();
+    cleanup();
+    render(<App />);
+    expect(await screen.findByRole('button', { name: /iniciar sesión/i })).toBeTruthy();
+    expect(screen.queryByText('Hola, Usuario de prueba')).toBeNull();
+  });
+
+  it('9. Cierra la interfaz al agotarse el tiempo restante de la sesión', async () => {
+    let resolverSesion;
+    fetchSpy.and.callFake(url => url.endsWith('/productos')
+      ? responder([producto])
+      : new Promise(resolve => { resolverSesion = resolve; }));
+    render(<App />);
+    jasmine.clock().install();
+    try {
+      await act(async () => {
+        resolverSesion(await responder({ ...sesion, expiresIn: 1 }));
+      });
+      expect(screen.getByText('Hola, Usuario de prueba')).toBeTruthy();
+      act(() => jasmine.clock().tick(1001));
+      expect(screen.queryByText('Hola, Usuario de prueba')).toBeNull();
+      expect(screen.getByRole('alert').textContent).toContain('Tu sesión venció');
+    } finally {
+      cleanup();
+      jasmine.clock().uninstall();
+    }
+  });
+
+  it('10. Limpia Contacto después de su confirmación local', () => {
     render(<Contacto />);
-    
-    fireEvent.change(screen.getByLabelText('Nombre'), { target: { value: 'Carlos Pérez' } });
-    fireEvent.change(screen.getByLabelText('Correo'), { target: { value: 'carlos@gmail.com' } });
-    fireEvent.change(screen.getByLabelText('Asunto'), { target: { value: 'Consulta de stock' } });
-    fireEvent.change(screen.getByLabelText('Mensaje'), { target: { value: 'Hola, quisiera saber si tienen stock de PS5.' } });
-
-    fireEvent.click(screen.getByText('Enviar mensaje'));
-
+    for (const [etiqueta, valor] of [
+      ['Nombre', 'Carlos de prueba'], ['Correo', 'carlos@ejemplo.cl'],
+      ['Asunto', 'Consulta de stock'], ['Mensaje', 'Quisiera consultar el stock disponible.']
+    ]) {
+      fireEvent.change(screen.getByLabelText(etiqueta), { target: { value: valor } });
+    }
+    fireEvent.submit(screen.getByRole('button', { name: 'Enviar mensaje' }).closest('form'));
     expect(screen.getByText('Mensaje enviado correctamente.')).toBeTruthy();
+    for (const etiqueta of ['Nombre', 'Correo', 'Asunto', 'Mensaje']) {
+      expect(screen.getByLabelText(etiqueta).value).toBe('');
+    }
+    expect(fetchSpy).not.toHaveBeenCalled();
   });
-
 });

@@ -1,29 +1,18 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
+import { obtenerProductos } from '../services/productoService';
 
 export default function Productos({ cart, setCart }) {
-  const productosData = [
-    {
-      id: 1,
-      nombre: 'PlayStation 5',
-      descripcion: 'Consola de última generación.',
-      precio: 549990,
-      imagen: 'https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcRGZhtw9oWeYAg9xc3SzbAGH9KWL-6tBeZg8_NHXIE7PQ&s=10'
-    },
-    {
-      id: 2,
-      nombre: 'Mouse Gamer Logitech G502 HERO',
-      descripcion: 'Mouse de alta precisión.',
-      precio: 49990,
-      imagen: 'https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcSHGITWO1AvFZzl14sQEQcjuNPvvZWQ0hbCFsM2p3XZzw&s=10'
-    },
-    {
-      id: 3,
-      nombre: 'Headset Gamer',
-      descripcion: 'Sonido de calidad para tus partidas.',
-      precio: 39990,
-      imagen: 'https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcSrUZeHlMmKS3zt7J6srJe4ZZlAMmzpXdRx9t2jfpbj3Q&s=10'
-    }
-  ];
+  const [productosData, setProductosData] = useState([]);
+
+  const [error, setError] = useState('');
+  
+  useEffect(() => {
+    obtenerProductos().then(datos => {
+      setProductosData(datos);
+    }).catch(error => {
+      setError(error.message);
+    });
+  }, []);
 
   const agregarAlCarrito = (producto) => {
     setCart([...cart, producto]);
@@ -41,6 +30,7 @@ export default function Productos({ cart, setCart }) {
       <section>
         <h1>NUESTROS PRODUCTOS</h1>
         <p>Encuentra productos para mejorar tu experiencia gamer.</p>
+        {error && <p role="alert">{error}</p>}
       </section>
 
       <section id="carrito-seccion" style={{ background: '#151515', padding: '20px', borderRadius: '10px', marginTop: '40px' }}>

@@ -1,12 +1,52 @@
-import React from 'react';
+import { useState, useEffect } from 'react';
+import { obtenerProductos } from '../services/productoService';
 
 export default function Inicio({ setPage }) {
+
+  const [productos, setProductos] = useState([]);
+  const [error, setError] = useState('');
+  const [cargando, setCargando] = useState(true);
+
+  useEffect(() => {
+    obtenerProductos()
+      .then(datos => {
+        setProductos(datos);
+      })
+      .catch(error => {
+        setError(error.message);
+      })
+      .finally(() => {
+        setCargando(false);
+      });
+  }, []);
+
   return (
     <main>
       <section className="hero">
         <h1>SUBE DE NIVEL</h1>
         <p>Todo lo que necesitas para llevar tu experiencia gamer al siguiente nivel.</p>
         <button className="boton" onClick={() => setPage('productos')}>Ver productos</button>
+      </section>
+      <section>
+        {cargando && <p>Cargando productos...</p>}
+        {error && <p role="alert">{error}</p>}
+
+        {!cargando && !error && productos.length === 0 && (
+          <p>Todavía no hay productos disponibles.</p>
+        )}
+
+        <div className="productos">
+          {productos.map(producto => (
+            <article className="producto" key={producto.id}>
+              <img src={producto.imagen} alt={producto.nombre} />
+              <h3>{producto.nombre}</h3>
+              <p>{producto.descripcion}</p>
+              <strong>
+                ${producto.precio.toLocaleString('es-CL')}
+              </strong>
+            </article>
+          ))}
+        </div>
       </section>
 
       <section>
